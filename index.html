@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>避開怪獸找寶石</title>
+  <style>
+    :root {
+      --bg: #fff7d6;
+      --ink: #263238;
+      --panel: #ffffff;
+      --line: #4d665f;
+      --tile: #bfead8;
+      --tile-open: #fff3ba;
+      --tile-safe: #d8f6e9;
+      --monster: #ff7b8a;
+      --gem: #60c7ff;
+      --button: #ffb13d;
+      --button-dark: #a45700;
+      --shadow: 0 10px 0 rgba(73, 91, 83, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(255, 183, 77, 0.34) 0 12%, transparent 13%),
+        radial-gradient(circle at 90% 18%, rgba(96, 199, 255, 0.28) 0 10%, transparent 11%),
+        linear-gradient(145deg, #fff7d6 0%, #d9f7e7 58%, #d7eeff 100%);
+      display: grid;
+      place-items: center;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    }
+
+    main {
+      width: min(100%, 760px);
+      display: grid;
+      gap: 14px;
+    }
+
+    .top {
+      display: grid;
+      gap: 12px;
+      align-items: center;
+      grid-template-columns: 1fr;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 8vw, 4rem);
+      line-height: 0.95;
+      letter-spacing: 0;
+      text-align: center;
+      color: #184b43;
+      text-shadow: 0 4px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .badge {
+      min-height: 62px;
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: var(--shadow);
+      display: grid;
+      place-items: center;
+      padding: 8px;
+      text-align: center;
+      font-weight: 900;
+      font-size: clamp(1rem, 4.2vw, 1.28rem);
+    }
+
+    .badge span {
+      display: block;
+      font-size: clamp(1.35rem, 5vw, 1.8rem);
+      line-height: 1;
+    }
+
+    .message {
+      min-height: 54px;
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      text-align: center;
+      font-size: clamp(1.05rem, 4vw, 1.35rem);
+      font-weight: 850;
+    }
+
+    .board-wrap {
+      border: 4px solid var(--line);
+      border-radius: 8px;
+      background: #7acfb1;
+      box-shadow: 0 14px 0 rgba(73, 91, 83, 0.24);
+      padding: clamp(6px, 1.6vw, 10px);
+      touch-action: manipulation;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: clamp(5px, 1.5vw, 9px);
+      aspect-ratio: 1 / 1;
+    }
+
+    .cell {
+      appearance: none;
+      border: 3px solid #385e54;
+      border-radius: 8px;
+      background: var(--tile);
+      box-shadow: inset 0 -7px 0 rgba(0, 0, 0, 0.08), 0 3px 0 rgba(0, 0, 0, 0.16);
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: clamp(1.15rem, 8vw, 2.8rem);
+      font-weight: 950;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .cell.flagged {
+      background: #ffe08a;
+      color: #7d3d00;
+    }
+
+    .player-input:focus-visible,
+    .cell:focus-visible,
+    .start-button:focus-visible,
+    .restart:focus-visible,
+    .mode:focus-visible {
+      outline: 5px solid #ffe066;
+      outline-offset: 3px;
+    }
+
+    .cell:not(:disabled):active {
+      transform: translateY(3px) scale(0.98);
+      box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.08), 0 1px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .cell.open {
+      background: var(--tile-open);
+      box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.55);
+      cursor: default;
+    }
+
+    .cell.safe {
+      background: var(--tile-safe);
+      font-size: clamp(1.1rem, 7vw, 2.4rem);
+      color: #2e6d5e;
+    }
+
+    .cell.monster {
+      background: var(--monster);
+    }
+
+    .cell.gem {
+      background: var(--gem);
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: 1fr;
+    }
+
+    .restart,
+    .start-button,
+    .mode {
+      min-height: 64px;
+      border: 3px solid var(--button-dark);
+      border-radius: 8px;
+      background: var(--button);
+      color: #4a2600;
+      box-shadow: 0 8px 0 rgba(164, 87, 0, 0.34);
+      cursor: pointer;
+      font: inherit;
+      font-size: clamp(1.25rem, 4.8vw, 1.65rem);
+      font-weight: 950;
+      padding: 12px 20px;
+    }
+
+    .mode {
+      border-color: #1d5b62;
+      background: #78d7e8;
+      color: #123f45;
+      box-shadow: 0 8px 0 rgba(29, 91, 98, 0.26);
+    }
+
+    .mode.marking {
+      border-color: #a44f00;
+      background: #ffcf5b;
+      color: #4a2600;
+    }
+
+    .restart:active,
+    .start-button:active,
+    .mode:active {
+      transform: translateY(4px);
+      box-shadow: 0 4px 0 rgba(164, 87, 0, 0.34);
+    }
+
+    .start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(255, 247, 214, 0.82);
+      backdrop-filter: blur(5px);
+    }
+
+    .start-overlay.hidden {
+      display: none;
+    }
+
+    .start-card {
+      width: min(100%, 520px);
+      border: 4px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 14px 0 rgba(73, 91, 83, 0.24);
+      padding: clamp(18px, 5vw, 28px);
+      display: grid;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .start-card h2 {
+      margin: 0;
+      color: #184b43;
+      font-size: clamp(1.8rem, 8vw, 2.7rem);
+      line-height: 1.05;
+    }
+
+    .name-label {
+      display: grid;
+      gap: 8px;
+      font-size: clamp(1.1rem, 4.8vw, 1.35rem);
+      font-weight: 900;
+    }
+
+    .player-input {
+      width: 100%;
+      min-height: 60px;
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--ink);
+      background: #f6fffb;
+      font: inherit;
+      font-size: clamp(1.25rem, 5vw, 1.55rem);
+      font-weight: 850;
+      text-align: center;
+    }
+
+    .leaderboard {
+      border: 3px solid #7acfb1;
+      border-radius: 8px;
+      background: #f1fff8;
+      padding: 12px;
+      text-align: left;
+    }
+
+    .leaderboard h3 {
+      margin: 0 0 8px;
+      text-align: center;
+      font-size: 1.25rem;
+    }
+
+    .leaderboard ol {
+      margin: 0;
+      padding-left: 1.6rem;
+      font-weight: 850;
+      line-height: 1.7;
+    }
+
+    .leaderboard-empty {
+      margin: 0;
+      text-align: center;
+      font-weight: 850;
+    }
+
+    @media (min-width: 680px) {
+      main {
+        gap: 18px;
+      }
+
+      .top {
+        grid-template-columns: 1fr auto;
+      }
+
+      h1 {
+        text-align: left;
+      }
+
+      .hud {
+        width: 360px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr 220px 220px;
+        align-items: stretch;
+      }
+    }
+
+    @media (min-width: 900px) and (orientation: landscape) {
+      main {
+        width: min(100%, 1120px);
+        grid-template-columns: 320px minmax(0, min(64vw, calc(100svh - 40px)));
+        grid-template-areas:
+          "top board"
+          "controls board";
+        align-items: center;
+        justify-content: center;
+      }
+
+      .top {
+        grid-area: top;
+        grid-template-columns: 1fr;
+      }
+
+      h1 {
+        font-size: clamp(2.7rem, 5vw, 3.9rem);
+      }
+
+      .hud {
+        width: auto;
+        grid-template-columns: 1fr;
+      }
+
+      .board-wrap {
+        grid-area: board;
+      }
+
+      .controls {
+        grid-area: controls;
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main aria-label="避開怪獸找寶石遊戲">
+    <section class="top" aria-label="遊戲狀態">
+      <h1>避開怪獸<br>找寶石</h1>
+      <div class="hud">
+        <div class="badge" aria-live="polite">玩家<span id="playerName">尚未開始</span></div>
+        <div class="badge" aria-live="polite">秒數<span id="timer">0 秒</span></div>
+        <div class="badge" aria-live="polite">愛心<span id="hearts">❤️❤️❤️</span></div>
+        <div class="badge" aria-live="polite">寶石<span id="gems">0 / 5</span></div>
+        <div class="badge" aria-live="polite">怪獸<span>5</span></div>
+      </div>
+    </section>
+
+    <section class="board-wrap" aria-label="6乘6探索地圖">
+      <div id="board" class="board"></div>
+    </section>
+
+    <section class="controls">
+      <div id="message" class="message" aria-live="polite">探索模式：點一格開始，找到 5 顆寶石就過關！</div>
+      <button id="mode" class="mode" type="button" aria-pressed="false">標記怪獸</button>
+      <button id="restart" class="restart" type="button">重新開始</button>
+    </section>
+
+    <section id="startOverlay" class="start-overlay" aria-label="開始遊戲">
+      <div class="start-card">
+        <h2 id="startTitle">誰要參加遊戲？</h2>
+        <label class="name-label" for="playerInput">
+          輸入名字
+          <input id="playerInput" class="player-input" maxlength="12" autocomplete="off" placeholder="例如：小安">
+        </label>
+        <button id="startButton" class="start-button" type="button">開始遊戲</button>
+        <div class="leaderboard" aria-live="polite">
+          <h3>最快排名</h3>
+          <div id="rankingList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const size = 6;
+    const totalMonsters = 5;
+    const totalGems = 5;
+    const maxHearts = 3;
+    const rankingKey = "avoidMonstersRankings";
+    const board = document.querySelector("#board");
+    const playerNameText = document.querySelector("#playerName");
+    const timerText = document.querySelector("#timer");
+    const heartsText = document.querySelector("#hearts");
+    const gemsText = document.querySelector("#gems");
+    const message = document.querySelector("#message");
+    const mode = document.querySelector("#mode");
+    const restart = document.querySelector("#restart");
+    const startOverlay = document.querySelector("#startOverlay");
+    const startTitle = document.querySelector("#startTitle");
+    const playerInput = document.querySelector("#playerInput");
+    const startButton = document.querySelector("#startButton");
+    const rankingList = document.querySelector("#rankingList");
+
+    let cells = [];
+    let hearts = maxHearts;
+    let foundGems = 0;
+    let gameOver = false;
+    let marking = false;
+    let gameStarted = false;
+    let playerName = "";
+    let elapsedSeconds = 0;
+    let timerId = null;
+
+    function shuffle(list) {
+      const copy = [...list];
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function neighbors(index) {
+      const row = Math.floor(index / size);
+      const col = index % size;
+      const found = [];
+
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const nextRow = row + dr;
+          const nextCol = col + dc;
+          if (nextRow >= 0 && nextRow < size && nextCol >= 0 && nextCol < size) {
+            found.push(nextRow * size + nextCol);
+          }
+        }
+      }
+
+      return found;
+    }
+
+    function countNearMonsters(index) {
+      return neighbors(index).filter((item) => cells[item].type === "monster").length;
+    }
+
+    function updateHud() {
+      playerNameText.textContent = playerName || "尚未開始";
+      timerText.textContent = `${elapsedSeconds} 秒`;
+      heartsText.textContent = "❤️".repeat(hearts) + "♡".repeat(maxHearts - hearts);
+      gemsText.textContent = `${foundGems} / ${totalGems}`;
+    }
+
+    function loadRankings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(rankingKey) || "[]");
+        return Array.isArray(saved) ? saved : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveRanking() {
+      const rankings = loadRankings();
+      rankings.push({
+        name: playerName,
+        seconds: elapsedSeconds,
+        date: new Date().toISOString(),
+      });
+      rankings.sort((a, b) => a.seconds - b.seconds);
+      localStorage.setItem(rankingKey, JSON.stringify(rankings.slice(0, 10)));
+      renderRankings();
+    }
+
+    function renderRankings() {
+      const rankings = loadRankings().slice(0, 5);
+      if (rankings.length === 0) {
+        rankingList.innerHTML = '<p class="leaderboard-empty">還沒有紀錄，快來挑戰第一名！</p>';
+        return;
+      }
+
+      rankingList.innerHTML = `<ol>${rankings
+        .map((item) => `<li>${escapeHtml(item.name)}：${item.seconds} 秒</li>`)
+        .join("")}</ol>`;
+    }
+
+    function escapeHtml(text) {
+      return text.replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      }[char]));
+    }
+
+    function stopTimer() {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    }
+
+    function resetTimer() {
+      elapsedSeconds = 0;
+      updateHud();
+    }
+
+    function startTimer() {
+      stopTimer();
+      timerId = setInterval(() => {
+        elapsedSeconds += 1;
+        updateHud();
+      }, 1000);
+    }
+
+    function updateModeButton() {
+      mode.classList.toggle("marking", marking);
+      mode.setAttribute("aria-pressed", String(marking));
+      mode.textContent = marking ? "改回探索" : "標記怪獸";
+    }
+
+    function revealAll() {
+      cells.forEach((cell, index) => {
+        if (!cell.opened) {
+          const button = board.children[index];
+          button.disabled = true;
+          if (cell.type === "monster") {
+            button.className = "cell open monster";
+            button.textContent = "😈";
+          } else if (cell.type === "gem") {
+            button.className = "cell open gem";
+            button.textContent = "💎";
+          }
+        }
+      });
+    }
+
+    function endGame(won) {
+      gameOver = true;
+      stopTimer();
+      [...board.children].forEach((button) => {
+        button.disabled = true;
+      });
+
+      if (won) {
+        saveRanking();
+        message.textContent = `太棒了，${playerName}！你用 ${elapsedSeconds} 秒找到全部寶石！`;
+        startTitle.textContent = "完成排名";
+        startButton.textContent = "再玩一次";
+        playerInput.value = playerName;
+        startOverlay.classList.remove("hidden");
+      } else {
+        message.textContent = "愛心用完了，按重新開始再挑戰一次！";
+        revealAll();
+      }
+    }
+
+    function openCell(index) {
+      if (gameOver || cells[index].opened) return;
+
+      if (marking) {
+        toggleFlag(index);
+        return;
+      }
+
+      if (cells[index].flagged) {
+        message.textContent = "這格已經標記了。想打開它，先按「標記怪獸」取消旗子。";
+        return;
+      }
+
+      const cell = cells[index];
+      const button = board.children[index];
+      cell.opened = true;
+      button.disabled = true;
+      button.classList.add("open");
+
+      if (cell.type === "monster") {
+        hearts -= 1;
+        button.classList.add("monster");
+        button.textContent = "😈";
+        message.textContent = hearts > 0 ? "遇到怪獸了，少一顆心。再小心一點！" : "糟糕，愛心用完了！";
+        updateHud();
+        if (hearts <= 0) endGame(false);
+        return;
+      }
+
+      if (cell.type === "gem") {
+        foundGems += 1;
+        button.classList.add("gem");
+        button.textContent = "💎";
+        message.textContent = foundGems === totalGems ? "全部找到了！" : "找到寶石了，繼續加油！";
+        updateHud();
+        if (foundGems === totalGems) endGame(true);
+        return;
+      }
+
+      const near = countNearMonsters(index);
+      button.classList.add("safe");
+      button.textContent = near === 0 ? "🌼" : near;
+      message.textContent = near === 0 ? "這裡很安全，附近沒有怪獸。" : `附近有 ${near} 隻怪獸。`;
+    }
+
+    function toggleFlag(index) {
+      const cell = cells[index];
+      if (cell.opened) return;
+
+      const button = board.children[index];
+      cell.flagged = !cell.flagged;
+      button.classList.toggle("flagged", cell.flagged);
+      button.textContent = cell.flagged ? "🚩" : "？";
+      button.setAttribute(
+        "aria-label",
+        `第 ${Math.floor(index / size) + 1} 排第 ${index % size + 1} 格${cell.flagged ? "，已標記怪獸" : ""}`
+      );
+      message.textContent = cell.flagged ? "已經插上旗子，提醒自己這裡可能有怪獸。" : "旗子拿掉了，可以繼續判斷。";
+    }
+
+    function newGame() {
+      const totalCells = size * size;
+      const positions = shuffle([...Array(totalCells).keys()]);
+      const monsters = new Set(positions.slice(0, totalMonsters));
+      const gems = new Set(positions.slice(totalMonsters, totalMonsters + totalGems));
+
+      hearts = maxHearts;
+      foundGems = 0;
+      gameOver = false;
+      marking = false;
+      board.innerHTML = "";
+
+      cells = [...Array(totalCells).keys()].map((index) => ({
+        opened: false,
+        flagged: false,
+        type: monsters.has(index) ? "monster" : gems.has(index) ? "gem" : "safe",
+      }));
+
+      cells.forEach((_, index) => {
+        const button = document.createElement("button");
+        button.className = "cell";
+        button.type = "button";
+        button.disabled = !gameStarted;
+        button.setAttribute("aria-label", `第 ${Math.floor(index / size) + 1} 排第 ${index % size + 1} 格`);
+        button.textContent = "？";
+        button.addEventListener("click", () => openCell(index));
+        board.appendChild(button);
+      });
+
+      updateHud();
+      updateModeButton();
+      message.textContent = gameStarted ? `${playerName}，探索開始！找到 5 顆寶石就過關。` : "先輸入名字，再開始探索。";
+    }
+
+    function startGame() {
+      const trimmed = playerInput.value.trim();
+      playerName = trimmed || "小勇士";
+      gameStarted = true;
+      startTitle.textContent = "誰要參加遊戲？";
+      startButton.textContent = "開始遊戲";
+      startOverlay.classList.add("hidden");
+      newGame();
+      resetTimer();
+      startTimer();
+    }
+
+    mode.addEventListener("click", () => {
+      if (gameOver) return;
+      marking = !marking;
+      updateModeButton();
+      message.textContent = marking ? "標記模式：點你覺得有怪獸的格子插旗。" : "探索模式：點格子打開。";
+    });
+
+    restart.addEventListener("click", () => {
+      if (!gameStarted) {
+        startOverlay.classList.remove("hidden");
+        playerInput.focus();
+        return;
+      }
+      newGame();
+      resetTimer();
+      startTimer();
+    });
+
+    startButton.addEventListener("click", startGame);
+    playerInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") startGame();
+    });
+
+    renderRankings();
+    newGame();
+    playerInput.focus();
+  </script>
+</body>
+</html>
